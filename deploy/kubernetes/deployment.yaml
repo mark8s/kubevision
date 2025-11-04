@@ -1,0 +1,160 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubevision
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubevision
+  namespace: kubevision
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubevision
+rules:
+  - apiGroups: [""]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: ["apps"]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: ["batch"]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: ["extensions"]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubevision
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubevision
+subjects:
+  - kind: ServiceAccount
+    name: kubevision
+    namespace: kubevision
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubevision-backend
+  namespace: kubevision
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubevision-backend
+  template:
+    metadata:
+      labels:
+        app: kubevision-backend
+    spec:
+      serviceAccountName: kubevision
+      containers:
+        - name: backend
+          image: kubevision-backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubevision-backend
+  namespace: kubevision
+spec:
+  selector:
+    app: kubevision-backend
+  ports:
+    - protocol: TCP
+      port: 8000
+      targetPort: 8000
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubevision-frontend
+  namespace: kubevision
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubevision-frontend
+  template:
+    metadata:
+      labels:
+        app: kubevision-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: kubevision-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubevision-frontend
+  namespace: kubevision
+spec:
+  type: NodePort
+  selector:
+    app: kubevision-frontend
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+      nodePort: 30080
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kubevision
+  namespace: kubevision
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  rules:
+    - host: kubevision.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kubevision-frontend
+                port:
+                  number: 80
+
